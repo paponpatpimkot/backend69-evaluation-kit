@@ -1,0 +1,57 @@
+%%{init: {'theme':'base','flowchart':{'nodeSpacing':30,'rankSpacing':40,'wrappingWidth':420},'themeVariables':{'fontFamily':'Sarabun, sans-serif','fontSize':'17px','lineColor':'#475569'}}}%%
+flowchart TD
+  subgraph FE1["① หน้าบ้าน : public/rank-form.html"]
+    C[/ผู้ใช้กรอกชื่อวิทยฐานะ + ลำดับ แล้วกดบันทึก/] --> D["ฟอร์มเกิดเหตุการณ์ submit<br/>เรียก saveRank(event)"]
+    D --> E["event.preventDefault()<br/>ไม่ให้หน้าโหลดใหม่"]
+    E --> F["รวมค่าจากช่องกรอกเป็น body<br/>{ name, sort_order }"]
+    F --> G["fetch POST /api/academic-ranks<br/>headers: Content-Type: application/json<br/>body: JSON.stringify(body)"]
+  end
+
+  subgraph IX["② หลังบ้าน : index.js"]
+    H["express.json()<br/>แปลงข้อความ JSON เป็น req.body"] --> I["app.use('/api/academic-ranks', academicRankRouter)<br/>ส่งต่อให้ไฟล์ routes/academicRanks.js"]
+  end
+
+  subgraph RT["③ หลังบ้าน : routes/academicRanks.js → router.post('/')"]
+    J["ดึง name, sort_order จาก req.body"] --> K["ตรวจข้อมูลทีละข้อ<br/>ข้อไหนผิด errors.push(...)"]
+    K --> K2{"errors.length > 0 ?"}
+    K2 -- ไม่ --> M["db.query INSERT INTO academic_ranks"]
+    M --> M2{"ผลจากฐานข้อมูล"}
+  end
+
+  subgraph DB["④ ฐานข้อมูล : db.js → MySQL evaluation_db"]
+    T1[("ตาราง academic_ranks")]
+  end
+
+  subgraph OUT["คำตอบที่ส่งกลับ (JSON)"]
+    X1["400 ข้อมูลไม่ถูกต้อง<br/>data = errors"]
+    X2["409 มีวิทยฐานะชื่อนี้แล้ว<br/>data = null"]
+    X3["201 เพิ่มวิทยฐานะแล้ว<br/>data = id, name, sort_order"]
+  end
+
+  subgraph FE2["⑤ หน้าบ้าน : rank-form.html (รับคำตอบ)"]
+    R["แสดง res.status + json.message ใน #msg"] --> S{"res.status"}
+    S -- 400 --> T["วนแสดงข้อผิดทีละบรรทัดใน #errorList"]
+    S -- 409 --> U["ข้อความชื่อซ้ำแสดงใน #msg แล้ว"]
+    S -- 201 --> V["form.reset() ล้างฟอร์ม<br/>เรียก showRanks() → GET /api/academic-ranks<br/>รายการบนหน้าแสดงวิทยฐานะใหม่"]
+  end
+
+  G --> H
+  I --> J
+  K2 -- ใช่ --> X1
+  M <--> T1
+  M2 -- ER_DUP_ENTRY --> X2
+  M2 -- สำเร็จ --> X3
+  X1 --> R
+  X2 --> R
+  X3 --> R
+
+  classDef fe fill:#E0F2FE,stroke:#0284C7,color:#0F172A
+  classDef be fill:#FEF3C7,stroke:#D97706,color:#0F172A
+  classDef db fill:#DCFCE7,stroke:#16A34A,color:#0F172A
+  classDef bad fill:#FEE2E2,stroke:#DC2626,color:#0F172A
+  classDef ok fill:#DCFCE7,stroke:#16A34A,color:#0F172A
+  class C,D,E,F,G,R,S,T,U,V fe
+  class H,I,J,K,K2,M,M2 be
+  class X1,X2 bad
+  class X3 ok
+  class T1 db
