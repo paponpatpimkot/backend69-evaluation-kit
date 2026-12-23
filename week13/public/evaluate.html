@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ให้คะแนน</title>
+  <style>
+    body { font-family: sans-serif; margin: 24px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; }
+    th { background: #e8eef7; }
+    #msg { color: #1d4e89; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>ให้คะแนน</h1>
+  <p><span id="who"></span> <a href="/evaluator.html">รายชื่อที่ต้องประเมิน</a> <button onclick="logout()">ออกจากระบบ</button></p>
+  <p id="info"></p>
+  <p id="progress"></p>
+  <p id="msg"></p>
+  <fieldset>
+    <legend>ผลการประเมินและการลงนาม</legend>
+    <p id="result"></p>
+    <p>ความเห็นรวม: <input id="overall" size="50"></p>
+    <button onclick="signIt()">ลงนาม</button>
+    <button onclick="unsign()">ยกเลิกการลงนาม</button>
+  </fieldset>
+  <table>
+    <thead>
+      <tr><th>ตัวชี้วัด</th><th>คะแนนตนเอง</th><th>รายละเอียด / หลักฐาน</th><th>คะแนนกรรมการ</th><th>ความเห็น</th><th></th></tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    }
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+
+    // อ่าน id งานจาก URL เช่น evaluate.html?id=1
+    const assignmentId = new URLSearchParams(location.search).get('id');
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    async function showItems() {
+      const res = await fetch('/api/evaluator/assignments/' + assignmentId, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const json = await res.json();
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      if (res.status !== 200) {
+        document.getElementById('msg').innerHTML = res.status + ' ' + json.message;
+        return;
+      }
+      const a = json.data.assignment;
+      document.getElementById('info').innerHTML = 'ผู้รับการประเมิน ' + a.evaluatee + ' · สถานะ ' + a.status;
+      document.getElementById('progress').innerHTML = json.message;
+
+      let html = '';
+      let lastTopic = '';
+      for (const it of json.data.items) {
+        if (it.topic !== lastTopic) {
+          html = html + '<tr><th colspan="6">' + it.topic + '</th></tr>';
+          lastTopic = it.topic;
+        }
+        // หลักฐานของตัวชี้วัดนี้
+        let links = '';
+        for (const v of json.data.evidences) {
+          if (v.indicator_id === it.id) {
+            if (v.evidence_type === 'file') {
+              links = links + '<br><a href="/' + v.file_path + '" target="_blank">' + v.original_name + '</a>';
+            } else {
+              links = links + '<br><a href="' + v.url + '" target="_blank">ลิงก์หลักฐาน</a>';
+            }
+          }
+        }
+        let options = '<option value="">-</option>';
+        for (let lv = 1; lv <= it.max_level; lv++) {
+          let selected = '';
+          if (lv === it.score) {
+            selected = ' selected';
+          }
+          options = options + '<option value="' + lv + '"' + selected + '>' + lv + '</option>';
+        }
+        html = html + '<tr>' +
+          '<td>' + it.name + '</td>' +
+          '<td>' + (it.self_score || '-') + ' / ' + it.max_level + '</td>' +
+          '<td>' + (it.detail || '') + links + '</td>' +
+          '<td><select id="score-' + it.id + '">' + options + '</select></td>' +
+          '<td><input id="comment-' + it.id + '" value="' + (it.comment || '') + '"></td>' +
+          '<td><button onclick="saveScore(' + it.id + ')">บันทึก</button></td>' +
+          '</tr>';
+      }
+      document.getElementById('list').innerHTML = html;
+    }
+
+    // ให้คะแนน 1 ตัวชี้วัด ด้วย PUT /api/evaluator/assignments/:id/scores/:indicatorId
+    async function saveScore(id) {
+      const body = {
+        score: document.getElementById('score-' + id).value,
+        comment: document.getElementById('comment-' + id).value
+      };
+      const res = await fetch('/api/evaluator/assignments/' + assignmentId + '/scores/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      let text = res.status + ' ' + json.message;
+      if (res.status === 400) {
+        text = text + ': ' + json.data.join(', ');
+      }
+      document.getElementById('msg').innerHTML = text;
+      if (res.status === 200) {
+        showItems();
+        showResult();
+      }
+    }
+
+    // คะแนนรวมจาก GET /api/evaluator/assignments/:id/result
+    async function showResult() {
+      const res = await fetch('/api/evaluator/assignments/' + assignmentId + '/result', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const json = await res.json();
+      if (res.status !== 200) {
+        document.getElementById('result').innerHTML = res.status + ' ' + json.message;
+        return;
+      }
+      let text = json.message + ' · ยังไม่ให้คะแนน ' + json.data.missing + ' ตัวชี้วัด';
+      if (json.data.signed_at !== null) {
+        text = text + ' · ลงนามแล้ว';
+      }
+      document.getElementById('result').innerHTML = text;
+    }
+
+    // ลงนามด้วย PUT /api/evaluator/assignments/:id/sign
+    async function signIt() {
+      // เขียนโค้ดตามโจทย์ในใบงาน
+    }
+
+    // ยกเลิกการลงนามด้วย DELETE /api/evaluator/assignments/:id/sign
+    async function unsign() {
+      // เขียนโค้ดตามโจทย์ในใบงาน
+    }
+
+    showItems();
+    showResult();
+  </script>
+</body>
+</html>

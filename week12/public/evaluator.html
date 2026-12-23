@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>รายชื่อที่ต้องประเมิน</title>
+  <style>
+    body { font-family: sans-serif; margin: 24px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; }
+    th { background: #e8eef7; }
+    #msg { color: #1d4e89; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>รายชื่อที่ต้องประเมิน</h1>
+  <p><span id="who"></span> <a href="/me.html">ข้อมูลของฉัน</a> <button onclick="logout()">ออกจากระบบ</button></p>
+  <p id="msg"></p>
+  <table>
+    <thead>
+      <tr><th>งาน</th><th>ผู้รับการประเมิน</th><th>แผนก</th><th>บทบาทกรรมการ</th><th>สถานะ</th><th>ให้คะแนนแล้ว</th><th>ลงนาม</th><th></th></tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    }
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    async function showAssignments() {
+      const res = await fetch('/api/evaluator/assignments', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const json = await res.json();
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      if (res.status !== 200) {
+        document.getElementById('msg').innerHTML = res.status + ' ' + json.message;
+        return;
+      }
+      document.getElementById('msg').innerHTML = json.message;
+
+      let html = '';
+      for (const a of json.data) {
+        let role = 'กรรมการ';
+        if (a.committee_role === 'chair') {
+          role = 'ประธาน';
+        }
+        let signed = '-';
+        if (a.signed_at !== null) {
+          signed = 'ลงนามแล้ว';
+        }
+        html = html + '<tr>' +
+          '<td>' + a.id + '</td>' +
+          '<td>' + a.evaluatee + '</td>' +
+          '<td>' + a.department + '</td>' +
+          '<td>' + role + '</td>' +
+          '<td>' + a.status + '</td>' +
+          '<td>' + a.scored + ' / ' + a.total + '</td>' +
+          '<td>' + signed + '</td>' +
+          '<td><a href="/evaluate.html?id=' + a.id + '">ประเมิน</a></td>' +
+          '</tr>';
+      }
+      document.getElementById('list').innerHTML = html;
+    }
+
+    showAssignments();
+  </script>
+</body>
+</html>
