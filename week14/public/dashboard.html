@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ติดตามผลการประเมิน</title>
+  <style>
+    body { font-family: sans-serif; margin: 24px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; }
+    th { background: #e8eef7; }
+    .cards { display: flex; gap: 12px; margin-bottom: 16px; }
+    .card { flex: 1; border: 1px solid #ccc; border-radius: 8px; padding: 12px; text-align: center; }
+    .card b { display: block; font-size: 28px; color: #1d4e89; }
+    #msg { color: #1d4e89; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>ติดตามผลการประเมิน</h1>
+  <p><span id="who"></span> <a href="/index.html">บุคลากร</a> <a href="/departments.html">แผนก</a> <button onclick="logout()">ออกจากระบบ</button></p>
+
+  <div class="cards">
+    <div class="card">กำลังกรอก<b id="c-draft">-</b></div>
+    <div class="card">ส่งแล้ว รอกรรมการ<b id="c-submitted">-</b></div>
+    <div class="card">เสร็จสิ้น<b id="c-completed">-</b></div>
+  </div>
+
+  <p>
+    สถานะ:
+    <select id="status" onchange="showResults()">
+      <option value="">ทั้งหมด</option>
+      <option value="draft">กำลังกรอก</option>
+      <option value="submitted">ส่งแล้ว</option>
+      <option value="completed">เสร็จสิ้น</option>
+    </select>
+  </p>
+  <p id="msg"></p>
+  <table>
+    <thead>
+      <tr><th>ลำดับ</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>สถานะ</th><th>กรรมการลงนาม</th><th>คะแนนเฉลี่ย</th></tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    }
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    // ตัวเลข 3 กล่อง จาก GET /api/admin/summary
+    async function showSummary() {
+      // เขียนโค้ดตามโจทย์ในใบงาน
+    }
+
+    // ตารางผลรายคน จาก GET /api/admin/results?status=...
+    async function showResults() {
+      // เขียนโค้ดตามโจทย์ในใบงาน
+    }
+
+    showSummary();
+    showResults();
+  </script>
+</body>
+</html>
